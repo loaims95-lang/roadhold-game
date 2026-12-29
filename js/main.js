@@ -1,5 +1,5 @@
 // The visit: scrolling marches the squad down the road, the pointer or the thumb steers it.
-import { Draw, M, V } from './draw.js?v=e7e880ed'
+import { Draw, M, V } from './draw.js?v=ae8b8efa'
 const $ = (q, e = document) => e.querySelector(q), $$ = (q, e = document) => [...e.querySelectorAll(q)], clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), mix = (a, b, t) => a + (b - a) * t, ease = t => { t = clamp(t); return t * t * (3 - 2 * t) }, soft = (a, b, rate, dt) => mix(a, b, 1 - Math.exp(-rate * dt)), rnd = (a = 1, b) => b === undefined ? Math.random() * a : a + Math.random() * (b - a)
 const body = document.body, canvas = $('#road'), LETTERS = JSON.parse($('#letters').textContent), ask = new URLSearchParams(location.search)
 const LONG = 292      // metres from the top of the page to its end
@@ -52,7 +52,7 @@ function spark(at, n, color, fast = 4, up = 2, life = .6, wide = .03) { for (let
 const Light = []; function lamp(at, reach, color, power, life) { Light.push({ at, reach, color, power, life, t: 0 }) }
 
 function shoot(dt) {
-  if (S.s < 50 || S.s > 268 || !S.men.length) return; S.fire -= dt; const rate = .052
+  if (S.s < 50 || (S.s > 268 && !(S.boss?.hp > 0)) || !S.men.length) return; S.fire -= dt; const rate = .052
   while (S.fire < 0) {
     S.fire += rate; const front = S.men.slice(0, Math.min(S.men.length, 9)), m = front[Math.random() * front.length | 0]; const from = [m.x + .16, S.s + m.y + .75, 1.36]; let dx = 0, aim = null, near = 34
     for (const e of S.dead) if (!e.fell && e.y > from[1] && e.y - from[1] < near && Math.abs(e.x - from[0]) < 1.5 + (e.y - from[1]) * .10) { near = e.y - from[1]; aim = e }
@@ -65,6 +65,7 @@ function fly(dt) {
   S.shots = S.shots.filter(b => {
     const y0 = b.y, y1 = b.y + fast * dt; b.t += dt; const over = (yy, hw, xx) => y0 <= yy && y1 >= yy && Math.abs(b.x + b.dx * (yy - y0) - xx) < hw
     for (const e of S.dead) if (!e.fell && over(e.y, .42, e.x)) { e.hp--; e.hot = 1; spark([e.x, e.y - .1, 1.2], 3, [1, .45, .15], 2.5, 1.2, .35, .022); if (e.hp <= 0) { e.fell = .001; S.killed = (S.killed || 0) + 1; spark([e.x, e.y, 1], 7, [1, .38, .10], 2, 2, .8, .028) } return false }
+    const g0 = S.boss; if (g0 && g0.hp > 0 && g0.shown && over(g0.y, 1.35, g0.x)) { g0.hp -= .50 + 9 / (S.n + 30); g0.hot = Math.min(1, g0.hot + .25); if (Math.random() < .5) spark([b.x + b.dx * (g0.y - y0), g0.y - .5, rnd(.9, 3)], 2, [1, .5, .2], 3, 1.5, .4, .025); return false }
     const c = S.box; if (!c.state && over(c.y - .15, 1.62, c.x)) { hitBox(1 + S.n / 9); const x = b.x + b.dx * (c.y - y0); spark([x, c.y - .2, rnd(.6, 1.9)], 3, [1, .72, .32], 3, 1.5, .3, .02); return false }
     for (const g of S.gates) if (!g.done && !g.times && g.value > 0 && over(g.y, 1.8, g.x)) { if (++g.shots % 16 === 0 && g.value < 30) { g.value++; g.write(); g.pop = 1 } }
     b.x += b.dx * fast * dt; b.z += b.dz * fast * dt; b.y = y1; return b.t < .62 && b.y < S.s + 58
@@ -78,7 +79,7 @@ function burst(won) {
   S.quake = .9; if (won) setTimeout(() => change(20, '+', 'good'), 260)
 }
 function horde(dt) {
-  const zones = [[62, 108, 128], [206, 242, 286]], z = zones.find(q => u > q[0] && u < q[1]), most = portrait ? 46 : 64
+  const zones = [[62, 108, 128], [206, 236, 262]], z = zones.find(q => u > q[0] && u < q[1]), most = portrait ? 46 : 64
   if (z) { S.more = (S.more || 0) + dt * 26; while (S.more > 1) { S.more--; if (S.dead.length < most) { const y = Math.min(S.s + rnd(38, 62), z[2] + rnd(0, 26)); if (y > S.s + 20) S.dead.push({ x: rnd(-5.3, 5.3), y, k: 2 + (Math.random() * 5 | 0), f: rnd(8), hp: 2 + (Math.random() * 2 | 0), v: rnd(2.6, 4.4), h: rnd(2.2, 2.45), fell: 0, hot: 0, flip: Math.random() < .5 }) } } }
   S.dead = S.dead.filter(e => {
     e.hot = Math.max(0, e.hot - dt * 7); if (e.fell) { e.fell += dt; return e.fell < 5 && e.y > S.s - 14 } e.f += dt * 10 * e.v / 3.4; e.y -= e.v * dt; if (e.y < S.s + 14) e.x = soft(e.x, clamp(e.x, S.x - S.wide, S.x + S.wide), .5, dt)
@@ -86,6 +87,34 @@ function horde(dt) {
     if (S.s > 258 && Math.random() < dt * 1.6) { e.fell = .001; return true }
     if (S.s < 262 && e.y < S.s + .7 && Math.abs(e.x - S.x) < S.wide + .4) { e.fell = .001; spark([e.x, e.y, 1.2], 8, [1, .35, .1], 3, 2, .5); if (S.n > 6) change(-1, '-'); return true } return e.y > S.s - 12
   })
+}
+/// The Mauler stands in the way: he walks, he strikes, he has a name and a life like in the game.
+const BOSS_AT = 260
+function giant(dt) {
+  const b = S.boss || (S.boss = { y: BOSS_AT, x: 0, hp: 100, act: 'walk', t: 0, f: 0, gone: 0, shown: false, hot: 0, blow: 2.5 }), bar = $('#boss'); D.beasts.length = 0
+  // something huge walks behind the haze while the page speaks of what waits at the end
+  const far = ease((u - 158) / 8) * ease((216 - u) / 10); if (far > 0) { const w = ((clock * 1.1) % 46) - 23; D.beasts.push({ t: D.tex.haze, at: [w, S.s + 74, -1.5], wide: 17, high: 17, frame: clock * 7, tone: [0, 0, 0], lean: 0, foot: .05, flip: false }) }
+  if (S.s < 230 || !D.tex.mauler) { bar.style.opacity = 0; return }
+  b.t += dt; b.hot = Math.max(0, b.hot - dt * 5); const gap = b.y - S.s
+  if (b.hp > 0) {
+    if (S.s > b.y - 3.2) b.y = S.s + 3.2                                   // he does not step back; he is pushed
+    if (b.act === 'walk') { b.f = b.t * 8.5; b.x = soft(b.x, clamp(S.x, -3, 3), .7, dt); if (gap < 30) b.y -= dt * (gap > 9 ? 2.2 : 0); if (gap < 23 && !b.shown) { b.shown = true; b.act = 'roar'; b.t = 0; S.quake = .8; toast('MAULER', 'bad') } else if (gap < 12) { b.blow -= dt; if (b.blow < 0) { b.act = 'swipe'; b.t = 0; b.hit = false } } }
+    else if (b.act === 'roar') { b.f = b.t * 5; if (b.f >= 11.9) { b.act = 'walk'; b.t = 0 } }
+    else { b.f = b.t * 7; if (b.f > 6.4 && !b.hit) { b.hit = true; S.quake = .7; spark([b.x, b.y - 2, .4], 40, [1, .6, .3], 6, 3, .8, .035); if (Math.abs(S.x - b.x) < 3.4 && S.n > 8 && S.s < 268) change(-Math.min(6, Math.ceil(S.n * .1)), '-') } if (b.f >= 11.9) { b.act = 'walk'; b.t = 0; b.blow = rnd(1.6, 2.8) } }
+    if (S.s > 255) b.hp -= dt * 90                                          // nobody has to wait for him
+  } else { if (!b.gone) { S.quake = 1; if (u < 262) toast('MAULER DOWN', 'good'); lamp([b.x, b.y - 1, 2], 20, [1, .5, .2], 40, 1.2); spark([b.x, b.y, 2], 120, [1, .42, .12], 7, 5, 1.6, .04) } b.gone += dt * .62 }
+  bar.style.opacity = b.shown && b.hp > 0 ? 1 : 0; $('i', bar).style.transform = `scaleX(${clamp(b.hp / 100).toFixed(3)})`
+  if (b.gone < 1.05) { const row = { walk: 0, swipe: 1, roar: 2 }[b.act]; D.beasts.push({ t: D.tex.mauler, at: [b.x, b.y, 0], wide: 4.95, high: 4.5, frame: Math.min(b.f, b.act === 'walk' ? 1e9 : 11), row, rows: 3, hot: b.hot, gone: b.gone, lean: .3, foot: .085 }); D.shade(b.x, b.y, 1.5, .8, .8 * (1 - b.gone)); D.shade(b.x, b.y, 1.3, 3.6, .45 * (1 - b.gone), .9) }
+}
+/// Weather's coming. The sun goes, lightning shows what is up there, and its shadow passes over everybody.
+function weather(dt) {
+  const come = ease((u - 251) / 11); D.storm = soft(D.storm, come, 1.4, dt); D.bolt = Math.max(0, D.bolt - dt * (D.bolt > .55 ? 5 : 1.1)); S.fly = come > .45 ? (S.fly || 5.6) + dt : 0
+  if (come > .5) { S.next = (S.next ?? .8) - dt; if (S.next < 0) { D.bolt = rnd(.7, 1.25); S.again = Math.random() < .6 ? .13 : 0; S.next = rnd(1.6, 3.2) } if (S.again) { S.again -= dt; if (S.again <= 0) { S.again = 0; D.bolt = 1.1 } } }
+  D.over = null; if (S.fly && D.tex.dragon) {
+    const lap = 11.5, t = S.fly % lap, e = D.eye || [0, 0, 0], w = t / lap      // it comes out of the light, over your heads, and again
+    const k0 = clamp(t / 9.2), y = e[1] + mix(120, 13, 1 - (1 - k0) ** 1.6), x = Math.sin(t * .5 + 1.0) * mix(26, 3, k0), z = mix(24, 11.5, ease(k0)); if (t < 9.2) D.beasts.push({ t: D.tex.dragon, at: [x, y, z], wide: 34, high: 19.6, frame: S.fly * 10, lean: 1, foot: .45, tone: [.05, .06, .09], front: false })
+    if (t > 6.6 && t < 10.6) { const k = (t - 6.6) / 4; D.over = [Math.sin(t) * 2, mix(S.s + 34, e[1] - 14, k), 27, Math.floor(S.fly * 10) % 12]; if (t > 8.9 && t < 9.1) S.quake = .6 }
+  }
 }
 function squad(dt) {
   const n = Math.min(S.n, portrait ? 42 : 60), cols = clamp(Math.ceil(Math.sqrt(n * .75)), 2, 8), gap = .86; S.wide = cols * gap / 2; const limit = Math.max(.4, 6.1 - S.wide)
@@ -116,7 +145,7 @@ function camera(dt) {
 function step(now) {
   if (!running) return; requestAnimationFrame(step); const dt = clamp((now - t0) / 1000, .001, .05), real = now - t0; t0 = now; pace = dt * 1000; clock += dt; if (document.hidden) return
   watch(real); const was = S.s; u = ask.has('u') ? +ask.get('u') : Math.abs(uTo - u) > 60 ? mix(u, uTo, .2) : soft(u, uTo, 6, dt); S.s = Math.max(48, u + 8); S.speed = soft(S.speed, (S.s - was) / dt / 6, 6, dt)
-  D.hurt = Math.max(0, D.hurt - dt * 1.3); for (const m of D.many) m.n = 0; squad(dt); shoot(dt); fly(dt); horde(dt); events(); light(dt); people(dt); words()
+  D.hurt = Math.max(0, D.hurt - dt * 1.3); for (const m of D.many) m.n = 0; squad(dt); shoot(dt); fly(dt); horde(dt); giant(dt); weather(dt); events(); light(dt); people(dt); words()
   if (S.screen.t && film && filmOn && film.readyState > 1 && clock - (S.drew || 0) > .04 && Math.abs(S.s - 146) < 40) { S.drew = clock; D.refresh(S.screen.t, film) }
   const [eye, at, fov] = camera(dt); const g0 = S.aside || [0, 0]; D.shift = [soft(D.shift[0], clamp(g0[0], -.34, .34), 4, dt), soft(D.shift[1], clamp(g0[1], -.16, .16), 4, dt)]; D.dark = soft(D.dark, 0, 1.6, dt); D.frame(eye, at, fov, dt); const g = D.onGlass([S.x, S.s - S.men.length * .06 - 1.6, 0]), c = $('#count'); if (g && u > 34) { c.style.transform = `translate(${(g[0] * innerWidth).toFixed(1)}px,${(Math.min(g[1], .93) * innerHeight).toFixed(1)}px)`; c.style.opacity = ease((u - 36) / 6) * ease((270 - u) / 6) } else c.style.opacity = 0
 }
@@ -124,7 +153,7 @@ function light(dt) {
   flash = Math.max(0, flash - dt * 9); const L = []; for (let i = Light.length - 1; i >= 0; i--) { const l = Light[i]; l.t += dt; if (l.t > l.life) { Light.splice(i, 1); continue } const k = l.power * (1 - l.t / l.life) ** 2; L.push([...l.at, l.reach, ...l.color.map(c => c * k)]) }
   if (S.s > 49 && S.s < 268) L.push([S.x, S.s + 1.6, 1.7, 9, ...[1, .60, .28].map(c => c * (1.0 + rnd(1.6)) * (u > 38 ? 1 : 0))])
   if (u < 34) { const k = 2.6 * (1 - ease((u - 24) / 10)); L.push([-3.2 + lookX * 2.2, 21, 1.2 + lookY, 15, k * 1.0, k * .88, k * .7]) }
-  const near = S.gates.filter(g => (!g.done || clock < 0) && Math.abs(g.y - S.s) < 34); for (const g of near) L.push([g.x, g.y - .8, 1.6, 9, ...g.color.map(c => c * 1.7)]); if (Math.abs(S.s - 146) < 30) L.push([0, 147.5, 6.2, 22, 2.2, 1.7, 1.3])
+  const near = S.gates.filter(g => !g.done && Math.abs(g.y - S.s) < 34); for (const g of near) L.push([g.x, g.y - .8, 1.6, 9, ...g.color.map(c => c * 1.7)]); if (Math.abs(S.s - 146) < 30) L.push([0, 147.5, 6.2, 22, 2.2, 1.7, 1.3])
   for (const p of S.posters || []) { const on = p.t ? ease((p.o[1] - S.s + 26) / 8) * ease((S.s - p.o[1] + 34) / 8) : 0; p.gain = on * .72 * (portrait || p.o[0] > 0 ? 1 : 1 - .75 * Math.min(1, D.shift[0] / .28)) * (on > .3 && on < .8 && Math.random() < .3 ? .4 : 1); if (on > .1) L.push([...p.at, 8, .9 * on, .8 * on, .7 * on]) }
   if (!S.box.state && Math.abs(S.box.y - S.s) < 40) L.push([S.box.x, S.box.y - 1.4, 1.4, 6, 1.3, .8, .25]); D.lights = L
   S.sparks = S.sparks.filter(p => { p.t += dt; if (p.t > p.life) return false; p.v[2] -= (p.w > .3 ? 0 : 7) * dt; const a = p.p; for (let k = 0; k < 3; k++) a[k] += p.v[k] * dt; if (a[2] < .03) { a[2] = .03; p.v[2] *= -.4 } const k = 1 - p.t / p.life; if (p.w > .15) D.glow(a, a, p.w * (1 + p.t), ...p.c, k * k * .8); else D.glow(a, [a[0] - p.v[0] * .022, a[1] - p.v[1] * .022, a[2] - p.v[2] * .022], p.w, ...p.c, k * 7); return true })
@@ -170,20 +199,20 @@ function theatre() {
 /// The road stands and moves: now, on a device and a line that can take it, everything is changed for the fine version, one thing after the other.
 const BEND = { road: 0, bone_paint: 1.4, concrete_wall_008: 3.2, concrete_layers_02: 2.2, modular_factory_facade_brick: 1.5, metal_plate_02: 1.6, rusty_metal_02: 2.4 }
 async function finer(names) {
-  const net = navigator.connection || {}, phone = portrait || /Mobi|Android/.test(navigator.userAgent); if (net.saveData || /2g|3g/.test(net.effectiveType || '') || quality < (phone ? 1 : 2) || ask.has('light')) return; const at = 'world/fine/', get = async (n, o) => D.picture(await load(at + n + '.webp?v=e7e880ed'), o), swap = (o, k, t) => { const was = o[k]; o[k] = t; if (was && was !== t && was !== D.tex.level && was !== D.tex.bump) setTimeout(() => D.gl.deleteTexture(was), 500) }, breathe = () => new Promise(r => setTimeout(r, 60))
+  const net = navigator.connection || {}, phone = portrait || /Mobi|Android/.test(navigator.userAgent); if (net.saveData || /2g|3g/.test(net.effectiveType || '') || quality < (phone ? 1 : 2) || ask.has('light')) return; const at = 'world/fine/', get = async (n, o) => D.picture(await load(at + n + '.webp?v=ae8b8efa'), o), swap = (o, k, t) => { const was = o[k]; o[k] = t; if (was && was !== t && was !== D.tex.level && was !== D.tex.bump) setTimeout(() => D.gl.deleteTexture(was), 500) }, breathe = () => new Promise(r => setTimeout(r, 60))
   swap(D.tex, 'people', await get('people', { srgb: false, clamp: true })); await breathe(); D.tex.grain = await get('asphalt_grain', { srgb: false }); await breathe(); const sky = await get('sky', {}); swap(D.tex, 'sky', sky)
   const order = [...new Set(['bone_paint', 'road', 'concrete_wall_008', 'modular_factory_facade_brick', 'metal_plate_02', 'veh_bus_4', 'veh_bus_3', 'veh_bus_0', 'veh_sedan_1_0', 'veh_rusty_truck_0', ...names])].filter(n => names.includes(n)); let raw
-  if (!phone) { const [d, z] = await Promise.all([fetch(at + 'road.json?v=e7e880ed').then(r => r.json()), fetch(at + 'road.bin.gz?v=e7e880ed').then(r => r.arrayBuffer())]); const h = new Uint8Array(z, 0, 2); raw = h[0] === 31 && h[1] === 139 ? await new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : z; if (quality < 2) return; D.world(d, raw); named(); if (S.box.state < 3) place(S.box); order.push(...new Set(d.pics.map(p => p.src).filter(n => n && !order.includes(n)))); await breathe() }
+  if (!phone) { const [d, z] = await Promise.all([fetch(at + 'road.json?v=ae8b8efa').then(r => r.json()), fetch(at + 'road.bin.gz?v=ae8b8efa').then(r => r.arrayBuffer())]); const h = new Uint8Array(z, 0, 2); raw = h[0] === 31 && h[1] === 139 ? await new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : z; if (quality < 2) return; D.world(d, raw); named(); if (S.box.state < 3) place(S.box); order.push(...new Set(d.pics.map(p => p.src).filter(n => n && !order.includes(n)))); await breathe() }
   for (const n of phone ? order.slice(0, 10) : order) { if (quality < (phone ? 1 : 2)) return; const [c, b] = await Promise.all([get(n, {}).catch(() => 0), BEND[n] === 0 ? 0 : get(n + '_n', { srgb: false }).catch(() => 0)]); let old; for (const p of D.pics) if (p.src === n) { if (c) { old = p.t; p.t = c } if (b) { p.n = b; p.k = BEND[n] ?? 1.3 } } if (old && c) setTimeout(() => D.gl.deleteTexture(old), 500); await breathe() } S.fine = true
 }
 async function start() {
   theatre(); if (calm) throw new Error('calm'); D = new Draw(canvas); D.ready(); const at = 'world/', say = p => $('#load').style.setProperty('--p', p); say(.08)
-  const [d, z] = await Promise.all([fetch(at + 'road.json?v=e7e880ed').then(r => r.json()), fetch(at + 'road.bin.gz?v=e7e880ed').then(r => { if (!r.ok) throw new Error('road ' + r.status); return r.arrayBuffer() })]); say(.45)
+  const [d, z] = await Promise.all([fetch(at + 'road.json?v=ae8b8efa').then(r => r.json()), fetch(at + 'road.bin.gz?v=ae8b8efa').then(r => { if (!r.ok) throw new Error('road ' + r.status); return r.arrayBuffer() })]); say(.45)
   const head = new Uint8Array(z, 0, 2), raw = head[0] === 31 && head[1] === 139 ? await new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : z; D.world(d, raw); say(.6)      // some hosts open it themselves on the way
-  const get = async (n, o) => D.picture(await load(at + n + '.webp?v=e7e880ed'), o); D.tex.level = D.picture(new ImageData(new Uint8ClampedArray([128, 128, 210, 255]), 1, 1), { srgb: false }); [D.tex.sky, D.tex.bump, D.tex.people, D.tex.ground] = await Promise.all([get('sky', { clamp: false }), get('asphalt_bump', { srgb: false }), get('people', { srgb: false, clamp: true }), get('ground', { srgb: false, clamp: true, mips: false })]); let done = 0; const names = [...new Set(d.pics.map(p => p.src).filter(Boolean))]
+  const get = async (n, o) => D.picture(await load(at + n + '.webp?v=ae8b8efa'), o); D.tex.level = D.picture(new ImageData(new Uint8ClampedArray([128, 128, 210, 255]), 1, 1), { srgb: false }); [D.tex.sky, D.tex.bump, D.tex.people, D.tex.ground] = await Promise.all([get('sky', { clamp: false }), get('asphalt_bump', { srgb: false }), get('people', { srgb: false, clamp: true }), get('ground', { srgb: false, clamp: true, mips: false })]); let done = 0; const names = [...new Set(d.pics.map(p => p.src).filter(Boolean))]
   const first = names.filter(n => /road|wall|layers|metal|bus|sedan_1|truck_0|brick|covered/.test(n)), later = names.filter(n => !first.includes(n)), fill = async n => { const t = await get(n, {}); D.pics.forEach(p => { if (p.src === n) p.t = t }); say(.6 + .4 * ++done / first.length) }; await Promise.all(first.map(fill))
   setUp(d.info); count(12); S.screen.t = D.picture(await load('img/film.jpg'), { srgb: false, clamp: true, mips: false }); D.dark = 1; portrait = innerHeight > innerWidth; if (portrait || /Mobi|Android/.test(navigator.userAgent)) { quality = 1; D.quality = 1 } fit(); hands()
   sections = $$('.beat').map(e => { const b = { e: $('.in', e), a: +e.dataset.a, b: +e.dataset.b, i: +(e.dataset.i || 5), o: +(e.dataset.o || 5), was: -1, side: e.classList.contains('left') || e.classList.contains('low') ? 1 : e.classList.contains('right') ? -1 : 0 }; e.style.setProperty('--a', b.a); return b }); if (body.classList.contains('still') && scrollY > 40) return; body.classList.remove('still'); body.classList.add('live'); scrolled(); u = uTo; running = true; t0 = performance.now(); requestAnimationFrame(step); Promise.all(later.map(fill)).then(() => setTimeout(finer, ask.has('fine') ? 0 : 2500, names))
-  S.posters.forEach((p, i) => load(`img/p${i + 1}.webp?v=e7e880ed`).then(m => { p.t = D.picture(m, { srgb: false, clamp: true }) }, () => { })); film = $('#reel'); new IntersectionObserver(([e]) => { filmOn = e.isIntersecting; if (filmOn) { if (!film.src) film.src = film.dataset.src; film.play().catch(() => { }) } else film.pause() }, { rootMargin: '60% 0px' }).observe($('#films')); window.ROAD = { D, S, go: v => { uTo = u = v } }
+  S.posters.forEach((p, i) => load(`img/p${i + 1}.webp?v=ae8b8efa`).then(m => { p.t = D.picture(m, { srgb: false, clamp: true }) }, () => { })); film = $('#reel'); new IntersectionObserver(([e]) => { filmOn = e.isIntersecting; if (filmOn) { if (!film.src) film.src = film.dataset.src; film.play().catch(() => { }) } else film.pause() }, { rootMargin: '60% 0px' }).observe($('#films')); for (const n of ['mauler', 'dragon', 'haze', 'above']) get(n, { srgb: false, clamp: true }).then(t => { D.tex[n] = t }, () => { }); window.ROAD = { D, S, go: v => { uTo = u = v } }
 }
 start().catch(e => { if (e.message !== 'calm') console.warn('The road stays a picture:', e.message); body.classList.add('still') })
